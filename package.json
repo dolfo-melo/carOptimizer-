@@ -1,6 +1,6 @@
 {
   "name": "caroptimizer",
-  "version": "0.4.0-alpha.2",
+  "version": "0.4.0-alpha.3",
   "scripts": {
     "build": "node build.mjs"
   },
