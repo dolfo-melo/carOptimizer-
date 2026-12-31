@@ -15,7 +15,7 @@ function car(){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setIndex(indices);
  const fused=new T.Mesh(g,mat);return fused;
 }
-test('partitions triangle indices and preserves UVs, pivots and source material',()=>{
+test('partitions triangle indices and preserves UVs, pivots and source material',async()=>{
  const source=car(),regions=wheelDefaults(source,'z');
  for(const r of regions){r.along=r.along>50?78:22;r.height=32;r.radius=15;r.depth=32;}
  const originalPositions=Array.from(source.geometry.attributes.position.array);
@@ -26,7 +26,7 @@ test('partitions triangle indices and preserves UVs, pivots and source material'
  split.root.traverse(o=>{if(o.isMesh){const a=o.geometry.attributes.uv;for(let i=0;i<a.count;i++)assert.ok(uvSet.has(a.getX(i)+':'+a.getY(i)));}});
  setWheelPose(split.root,1,.25);for(const [i,name] of WHEEL_NAMES.entries()){assert.equal(split.root.getObjectByName(name).rotation.y,i<2?.25:0);assert.equal(split.root.getObjectByName(name+'_spin').rotation.x,1);}
  setWheelPose(split.root,0,0);
- const material=materialsOf(source)[0],clean=editSurface(split.root,split.body,material,{whole:true,color:'#dc2626'});assert.equal(material.color.getHex(),0x995533);
+ const material=materialsOf(source)[0],clean=await editSurface(split.root,split.body,material,{whole:true,color:'#dc2626'});assert.equal(material.color.getHex(),0x995533);
  split.body.traverse(o=>{if(o.isMesh)assert.equal(o.material.color.getHex(),0xdc2626);});
  split.root.getObjectByName('wheelFrontL').traverse(o=>{if(o.isMesh)assert.equal(o.material,material);});
  assert.deepEqual(Array.from(source.geometry.attributes.position.array),originalPositions);
@@ -41,10 +41,10 @@ test('GLB export preserves four neutral wheel hierarchy nodes and 125% scale',as
  assert.ok(j.meshes.every(m=>m.primitives.every(p=>p.attributes.TEXCOORD_0!==undefined)));
  split.dispose();
 });
-test('rejects empty wheel selection and unmasked paint',()=>{
+test('rejects empty wheel selection and unmasked paint',async()=>{
  const source=car(),regions=wheelDefaults(source,'z');regions[0]={along:50,height:95,radius:2,depth:5,pivot:80};
  assert.throws(()=>splitWheels(source,'z',1,regions),/vazia/);
- assert.throws(()=>editSurface(source,null,source.material,{color:'#dc2626'}),/máscara/);
+ await assert.rejects(()=>editSurface(source,null,source.material,{color:'#dc2626'}),/máscara/);
 });
 
 test('atlas mask changes only painted pixels and preserves alpha',()=>{

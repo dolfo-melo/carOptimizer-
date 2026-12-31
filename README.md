@@ -51,3 +51,15 @@ O build produz `dist/index.html`. O Vercel está configurado para publicar `dist
 
 ### Testes
 `npm run build` e `npm test` (partição, UV, pivôs, GLB, escala, máscara). Para teste geométrico opcional com arquivos reais locais: `node tests/check-meshy.mjs caminho1.glb caminho2.glb` — omite imagens durante teste Node, preserva os dados da malha. Os GLBs de usuário não fazem parte do repositório. Responsividade e download Android físico precisam de validação no dispositivo; o ambiente local não tinha binário Chromium funcional.
+
+### v0.5.0-alpha.2 — Textura mobile e pintura rápida
+
+1. Escolha a nova cor da paleta. Use **Conta-gotas no carro 3D** e toque na superfície do material selecionado, ou toque diretamente no atlas com a ferramenta Conta-gotas.
+2. Ajuste a tolerância de cor, depois refine a máscara com pincel e borracha. A seleção é por similaridade RGB, não por segmentação semântica: vidros, faróis e outros detalhes de tom semelhante podem ser selecionados. Utilize a máscara visual para conferir.
+3. Use **Prévia 3D da pintura** para conferir com textura de até 512 px. Esta prévia é temporária, sem simplificar a geometria ou sobrescrever o GLB. A opção Meshy original permite restaurar a prévia original. Com rodas separadas, a exportação limita a pintura ao material de carroceria; a prévia rápida não recorta as rodas.
+4. Na seção avançada, importe textura ou máscara, ajuste acabamento e escolha a resolução da textura editada (1024 px padrão mobile; 2048 no desktop; original opcional). A resolução final nunca excede o limite da otimização, quando definido. Texturas não editadas continuam intactas salvo esse limite.
+5. Use **Otimizar cópia** para salvar o resultado; o arquivo original permanece byte a byte.
+
+O atlas é carregado apenas com o editor aberto. A prévia usa 384/512 px, pincel com composição de canvas e atualização limitada a um frame; o UV é cacheado e amostrado em até 2.500 triângulos, não reconstruído a cada toque. O mapa UV exportado não é reduzido por essa visualização. A pintura final processa faixas de até 96 linhas cedendo tempo ao navegador. Os materiais PBR e outros mapas são mantidos; a cor é ajustada em relação à luminosidade média da região selecionada para preservar diferença de luz/sombra. A renderização WebGL fica suspensa quando a prévia está fora da tela ou durante operações de exportação, com limite de 30 FPS em mobile. Não é uma solução de segmentação por IA; o conta-gotas 3D lê UV0/UV1 de um material existente.
+
+Testes: `npm test` (9 testes incluindo orçamento de UV, máscara por cor e resolução), `npm run build`, teste geométrico dos dois arquivos Meshy. A medição de fluidez no Android e o teste visual com texturas reais ficam pendentes.

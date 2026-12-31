@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {fitSize,luminance} from './textureTools.js';
 
 export const WHEEL_NAMES=['wheelFrontL','wheelFrontR','wheelRearL','wheelRearR'];
 export function materialsOf(root){
@@ -100,24 +101,33 @@ export async function readImage(file){
 function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 export function imageCanvas(image,w=image.width,h=image.height){const c=canvas(w,h);c.getContext('2d').drawImage(image,0,0,w,h);return c;}
 // White mask = paint; black = preserve. Retain original alpha and local luminance detail.
-export function recolorPixels(data,mask,hex){
- const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+export function recolorPixels(data,mask,hex,reference=.5){
+ const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),ref=Math.max(.04,Math.min(.96,reference??.5));
  for(let i=0;i<data.length;i+=4){
   const weight=(mask[i]*.2126+mask[i+1]*.7152+mask[i+2]*.0722)/255*mask[i+3]/255;
   if(!weight)continue;
-  const shade=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;
-  for(let j=0;j<3;j++){const color=shade<.5?rgb[j]*shade*2:rgb[j]+(255-rgb[j])*(shade-.5)*2;data[i+j]=data[i+j]*(1-weight)+color*weight;}
+  const shade=luminance(data[i],data[i+1],data[i+2]);
+  for(let j=0;j<3;j++){const color=shade<ref?rgb[j]*shade/ref:rgb[j]+(255-rgb[j])*(shade-ref)/(1-ref)*.55;data[i+j]=data[i+j]*(1-weight)+color*weight;}
  }
  return data;
 }
-export function recolor(image,mask,hex){
- const c=imageCanvas(image),ctx=c.getContext('2d'),pixels=ctx.getImageData(0,0,c.width,c.height);
- const m=imageCanvas(mask,c.width,c.height).getContext('2d').getImageData(0,0,c.width,c.height).data;
- recolorPixels(pixels.data,m,hex);
- ctx.putImageData(pixels,0,0);return c;
+// Final paint is baked in strips, yielding to the browser instead of blocking
+// the main thread for a large 4K RGBA buffer. Preview uses a separate low-res canvas.
+export async function recolor(image,mask,hex,{limit=2048,reference=.5}={}){
+ const [w,h]=fitSize(image.width,image.height,limit),c=canvas(w,h),ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,w,h);
+ const strip=canvas(w,Math.min(96,h)),mc=strip.getContext('2d',{willReadFrequently:true});
+ for(let y=0;y<h;y+=strip.height){
+  const rows=Math.min(strip.height,h-y);
+  mc.clearRect(0,0,w,strip.height);
+  mc.drawImage(mask,0,y/h*mask.height,mask.width,rows/h*mask.height,0,0,w,rows);
+  const pixels=ctx.getImageData(0,y,w,rows),m=mc.getImageData(0,0,w,rows);
+  recolorPixels(pixels.data,m.data,hex,reference);ctx.putImageData(pixels,0,y);
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ return c;
 }
-export function editSurface(root,body,sourceMaterial,options){
- const {replacement,mask,color,whole,roughness,metalness}=options;
+export async function editSurface(root,body,sourceMaterial,options){
+ const {replacement,mask,color,whole,roughness,metalness,limit=2048,reference=.5}=options;
  if(!replacement&&!color&&roughness==null&&metalness==null)return ()=>{};
  if(!sourceMaterial)throw Error('Selecione um material.');
  if(color&&!whole&&!mask)throw Error('Para pintura seletiva, desenhe ou importe a máscara.');
@@ -127,7 +137,8 @@ export function editSurface(root,body,sourceMaterial,options){
   if(replacement||color&&image){
    if(color&&!whole&&!image)throw Error('Pintura com máscara requer textura base.');
    let final=image;
-   if(color){let paintMask=mask;if(whole){paintMask=canvas(1,1);const ctx=paintMask.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1,1);}final=recolor(image,paintMask,color);}
+   if(color){let paintMask=mask;if(whole){paintMask=canvas(1,1);const ctx=paintMask.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1,1);}final=await recolor(image,paintMask,color,{limit,reference});}
+   if(!color&&replacement){const [w,h]=fitSize(image.width,image.height,limit);if(w!==image.width||h!==image.height)final=imageCanvas(image,w,h);}
    tex=sourceMaterial.map?.clone()||new T.Texture();
    tex.source=new T.Source(final);tex.colorSpace=T.SRGBColorSpace;tex.flipY=sourceMaterial.map?.flipY??false;tex.needsUpdate=true;m.map=tex;
    // Preserve the existing material factor, including on unpainted atlas pixels.
