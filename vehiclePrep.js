@@ -127,11 +127,11 @@ export async function recolor(image,mask,hex,{limit=2048,reference=.5}={}){
  return c;
 }
 export async function editSurface(root,body,sourceMaterial,options){
- const {replacement,mask,color,whole,roughness,metalness,limit=2048,reference=.5}=options;
- if(!replacement&&!color&&roughness==null&&metalness==null)return ()=>{};
+ const {replacement,mask,color,whole,roughness,metalness,limit=2048,reference=.5,targetName=null}=options;
+ if(!replacement&&!color&&roughness==null&&metalness==null&&!targetName)return ()=>{};
  if(!sourceMaterial)throw Error('Selecione um material.');
  if(color&&!whole&&!mask)throw Error('Para pintura seletiva, desenhe ou importe a máscara.');
- const m=sourceMaterial.clone();let tex;
+ const m=sourceMaterial.clone();if(targetName)m.name=targetName;let tex;
  try{
   const image=replacement||sourceMaterial.map?.image;
   if(replacement||color&&image){
