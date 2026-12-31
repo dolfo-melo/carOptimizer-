@@ -1,4 +1,4 @@
-# carOptimizer — Aramar Vehicle Lab v0.1.0
+# carOptimizer — Aramar Vehicle Lab v0.2.0-alpha.1
 
 Ferramenta independente para preparar veículos estáticos para Costa de Aramar. Nada é enviado para servidores; o processamento ocorre no navegador.
 
@@ -24,3 +24,11 @@ Ferramenta independente para preparar veículos estáticos para Costa de Aramar.
 - O kit importado assume Y para cima e estima o posicionamento pela caixa delimitadora. Não separa peças originais, não cria pivôs de rodas em importações.
 - Modelos gerados usam metros, Y para cima, frente +Z e grupos de rodas nomeados. Adapte a física e os eixos à engine.
 - Validação: testado em Chromium (geração/exportação/importação/otimização/tunagem/reexportação; textura 1024x512 para 256x128; layout 390 px sem rolagem horizontal). Ainda não testado em um celular real ou com seus arquivos Meshy.
+
+## Nova aba: Carros & imagem (alpha)
+- 40 veículos do catálogo atual do Costa de Aramar, por fabricante. `game/` é uma cópia do código do jogo (não uma sincronização automática), com a opção de substituir um blueprint no construtor local.
+- Selecione uma base, informe as dimensões, importe uma fotografia e marque os dois cantos opostos que delimitam o carro do teto ao chão. Use uma vista lateral, com a frente correta; arraste os pontos verdes e azuis. O modo captura de cor lê pixels diretamente da imagem. A foto não sai do dispositivo.
+- O perfil altera a malha real do gerador do jogo. Partes escondidas e largura vêm do veículo base, não são inferidas por IA. O modo tráfego usa a variante leve existente no jogo; jogador usa o modo detalhado. Nome do projeto pode ser alterado para experimentos com veículos adicionais.
+- Exportação GLB e JSON `caroptimizer.blueprint.v1` (id de base, dimensões, perfis normalizados, configuração e nível de detalhe). A importação automática do JSON no jogo não foi implementada.
+- Benchmark de 1/5/10/20 cópias na mesma cena, mede FPS médio aproximado, tempo de quadro, draw calls e triângulos renderizados. Não simula a física, o mapa, IA ou a carga total de Costa de Aramar; não substitui teste de APK em celular real.
+- Validação v0.2: Chromium com viewport 390 px; catálogo com 40 modelos, importação de imagem, edição de contorno e captura de cor, JSON, GLB/reimportação, benchmark de cinco veículos e navegação entre modos. O jogo Costa de Aramar não foi alterado.
