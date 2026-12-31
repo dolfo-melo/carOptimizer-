@@ -1,4 +1,4 @@
-# carOptimizer — Aramar Vehicle Lab v0.2.0-alpha.1
+# carOptimizer — Aramar Vehicle Lab v0.3.0-alpha.1
 
 Ferramenta independente para preparar veículos estáticos para Costa de Aramar. Nada é enviado para servidores; o processamento ocorre no navegador.
 
@@ -32,3 +32,9 @@ Ferramenta independente para preparar veículos estáticos para Costa de Aramar.
 - Exportação GLB e JSON `caroptimizer.blueprint.v1` (id de base, dimensões, perfis normalizados, configuração e nível de detalhe). A importação automática do JSON no jogo não foi implementada.
 - Benchmark de 1/5/10/20 cópias na mesma cena, mede FPS médio aproximado, tempo de quadro, draw calls e triângulos renderizados. Não simula a física, o mapa, IA ou a carga total de Costa de Aramar; não substitui teste de APK em celular real.
 - Validação v0.2: Chromium com viewport 390 px; catálogo com 40 modelos, importação de imagem, edição de contorno e captura de cor, JSON, GLB/reimportação, benchmark de cinco veículos e navegação entre modos. O jogo Costa de Aramar não foi alterado.
+
+## v0.3 — estilo Aramar e editor de perfis revisado
+- Selecione um dos 40 veículos do jogo e alterne Original/Aramar Low Poly. O modo facetado cria malhas com cantos poligonais, vidro embutido, molduras de cabine, bordas de teto e detalhes; troca o acabamento, rodas e iluminação do visualizador. Alguns perfis especiais com mais de quatro pontos na cabine conservam a geometria original da cabine.
+- O editor fica abaixo da prévia e pode ser expandido. Importe a lateral e marque Dianteira, Traseira, Teto e Chão. A orientação é inferida das duas extremidades. Selecione Carroceria/Cabine/Ambos, arraste pontos, use as setas de ajuste fino, desfazer, zoom ou arraste o fundo. Imagens da dianteira/traseira são referências visuais adicionais, não reconstrução automática.
+- A exportação mantém o GLB e acrescenta a propriedade `visualStyle` ao blueprint JSON. A conversão acontece no carOptimizer; o repositório Costa de Aramar não foi alterado.
+- Validação: geração dos 40 modelos sem erros, comparação Original/Facetado, marcação, ajuste de perfil, zoom, referências adicionais, benchmark, exportação/reimportação de GLB, layout 390 px. Não foi medido em APK/dispositivo real.
