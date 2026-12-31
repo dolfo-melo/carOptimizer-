@@ -1,8 +1,9 @@
 {
   "name": "caroptimizer",
-  "version": "0.4.0-alpha.3",
+  "version": "0.5.0-alpha.1",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node --test tests/vehiclePrep.test.mjs"
   },
   "type": "module",
   "dependencies": {

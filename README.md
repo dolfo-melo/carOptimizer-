@@ -1,4 +1,4 @@
-# carOptimizer — v0.4 alpha
+# carOptimizer — v0.5 alpha
 
 Laboratório de assets de veículos para **Costa de Aramar**, com foco na otimização para mobile. A ferramenta funciona no navegador: não gera veículos novos por procedimento ou IA, nem altera o desenho do carro.
 
@@ -19,9 +19,9 @@ Laboratório de assets de veículos para **Costa de Aramar**, com foco na otimiz
 
 ## Preservação visual
 
-A simplificação usa meshoptimizer, preserva grupos de materiais, UVs e atributos relevantes, e não aplica pintura, tunagem ou sombreamento low-poly artificial. A qualidade Alta protege bordas. A meta de triângulos pode não ser atingida se a malha exigir maior preservação. A geometria e a aparência podem mudar com reduções agressivas; confira visualmente antes de integrar ao jogo. O exportador pode reempacotar materiais e texturas. O original é mantido byte a byte.
+A simplificação usa meshoptimizer, preserva grupos de materiais, UVs e atributos relevantes, e não aplica tunagem ou sombreamento low-poly artificial. A pintura seletiva é opcional. A qualidade Alta protege bordas. A meta de triângulos pode não ser atingida se a malha exigir maior preservação. A geometria e a aparência podem mudar com reduções agressivas; confira visualmente antes de integrar ao jogo. O exportador pode reempacotar materiais e texturas. O original é mantido byte a byte.
 
-A visualização é normalizada apenas para comparação; não altera a escala ou a orientação do GLB exportado. A referência atual do jogo reproduz a implementação existente do catálogo e seus modelos. Ela não é um gerador de modelos novos.
+A visualização é normalizada apenas para comparação; a escala percentual é aplicada à cópia exportada, não ao original. A orientação original permanece. A referência atual do jogo reproduz a implementação existente do catálogo e seus modelos. Ela não é um gerador de modelos novos.
 
 ## Armazenamento e compatibilidade
 
@@ -38,3 +38,16 @@ npm run build
 ```
 
 O build produz `dist/index.html`. O Vercel está configurado para publicar `dist` como site estático. O catálogo em `game/` é uma cópia dos arquivos de veículos do projeto Costa de Aramar, usada como referência de comparação.
+
+## v0.5 Alpha: preparação de rodas e texturas
+
+- Selecione um GLB, marque **Separar quatro rodas**, confira o eixo longitudinal (detecção pelo maior eixo X/Z) e o sentido da dianteira. As posições iniciais são estimadas a partir dos vértices próximos ao chão e às laterais; ajuste individualmente centro longitudinal (0 = mínimo do eixo, 100 = máximo), altura, raio relativo ao comprimento, profundidade desde a lateral e pivô lateral.
+- Clique **Otimizar cópia** (100% de triângulos para inspecionar sem simplificação). Os recortes são por centroide de triângulos; UVs e atributos são copiados, não há geração de pneus nem fechamento automático dos cortes. Em malhas fundidas podem ficar trechos de para-lama junto às rodas ou lacunas, portanto ajuste e revise antes de integrar.
+- GLB contém grupos `wheelFrontL/R`, `wheelRearL/R` com filhos `*_spin` e uma carroceria `carBody`. As dianteiras esterçam em Y; o eixo de giro X/Z depende da orientação do modelo (extras wheelSpin/axis). O teste no visualizador não é exportado. Não modifica a implementação de importação do jogo.
+- A escala padrão é 100%; o botão 125% aumenta em 25%. O original fica intacto.
+- Abra **Texturas e pintura**, selecione um material, opcionalmente troque a textura base (PNG/JPG/WebP até 4096 px), veja UVs e desenhe a máscara no atlas ou importe uma máscara branca/preta. A máscara preserva os pixels externos e o alpha, com cor modulada pela luminosidade e pelo fator de material. Para um material realmente exclusivo da carroceria, pode-se confirmar pintura integral. A troca de textura e acabamento afetam todo o material selecionado, mesmo se ele incluir detalhes. Com separação, a pintura é aplicada apenas à parte classificada como carroceria. A paleta vem de `PAINT_SWATCHES` do catálogo real do Costa de Aramar (14 cores).
+- A textura resultante fica embutida no GLB otimizado persistido. Máscara e imagem de edição não são guardadas como projeto editável; ao reabrir e reotimizar, selecione novamente as alterações desejadas. Cada otimização parte do original. Escolha outra versão no catálogo para guardar resultados diferentes.
+- Os controles de download GLB/ZIP e compartilhamento da v0.4 foram preservados.
+
+### Testes
+`npm run build` e `npm test` (partição, UV, pivôs, GLB, escala, máscara). Para teste geométrico opcional com arquivos reais locais: `node tests/check-meshy.mjs caminho1.glb caminho2.glb` — omite imagens durante teste Node, preserva os dados da malha. Os GLBs de usuário não fazem parte do repositório. Responsividade e download Android físico precisam de validação no dispositivo; o ambiente local não tinha binário Chromium funcional.
