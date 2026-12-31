@@ -8,6 +8,7 @@ import {openLibrary,dbAll,dbWrite,dbDelete} from './storage.js';
 import {createExportControls} from './exportControls.js';
 import {createPrepControls} from './prepControls.js';
 import {setWheelPose,editSurface} from './vehiclePrep.js';
+import {PAINT_TARGET,paintManifest,makePaintPackage} from './paintPackage.js';
 
 const $=id=>document.getElementById(id),fmt=n=>Number(n).toLocaleString('pt-BR');
 const size=n=>n==null?'—':n>=1048576?(n/1048576).toFixed(2).replace('.',',')+' MB':(n/1024).toFixed(1).replace('.',',')+' KB';
@@ -33,8 +34,10 @@ function makeStage(){
  const root=new T.Group();scene.add(root);return {scene,root,model:null};
 }
 const stages={game:makeStage(),original:makeStage(),optimized:makeStage()};
-let previewCleanup=null,pickingMaterial=null,paintPreview=false;
-const prep=createPrepControls({status,onPick:beginPick,onPreview:previewPaint,onPose:(spin,steer)=>{if(optimized){if(mode!=='optimized'&&(mode!=='compare'||!comparisonKeys().includes('optimized')))setMode('optimized');setWheelPose(stages.optimized.model,spin,steer);}}});
+let previewCleanup=null,pickingMaterial=null,pickAction='sample',paintPreview=false;
+const paintUrls={};
+for(const id of ['downloadPaintMask','downloadPaintPackage'])$(id).addEventListener('click',e=>{if(busy||!paintUrls[id])e.preventDefault();});
+const prep=createPrepControls({status,onPick:beginPick,onPreview:previewPaint,onSave:savePaintMask,onPackage:preparePaintPackage,onPose:(spin,steer)=>{if(optimized){if(mode!=='optimized'&&(mode!=='compare'||!comparisonKeys().includes('optimized')))setMode('optimized');setWheelPose(stages.optimized.model,spin,steer);}}});
 function bounds(obj){obj.updateMatrixWorld(true);const box=new T.Box3().setFromObject(obj);if(box.isEmpty())return null;return {box,center:box.getCenter(new T.Vector3()),size:box.getSize(new T.Vector3())};}
 function setStage(key,obj,baseBounds=null){const stage=stages[key];if(key==='original'){previewCleanup?.();previewCleanup=null;paintPreview=false;$('backPaint').classList.add('hidden');}stage.root.clear();stage.model=null;if(!obj)return;const own=baseBounds||bounds(obj);if(!own)return;const k=4/Math.max(own.size.x,own.size.y,own.size.z,.001),inner=new T.Group(),model=obj.clone(true);
  inner.add(model);inner.position.set(-own.center.x,-own.box.min.y,-own.center.z);const wrap=new T.Group();wrap.add(inner);wrap.scale.setScalar(k);if(key!=='game')wrap.rotation.y=align*Math.PI/2;stage.root.add(wrap);stage.model=wrap;
@@ -56,10 +59,10 @@ $('front').onclick=()=>fit('front');$('rear').onclick=()=>fit('rear');$('sideVie
 function setMode(next,frame=true){if(next!=='original')cancelPick();if(next==='original'&&!original||next==='optimized'&&!optimized||next==='compare'&&!original||next==='game'&&!rig&&original)next=original?'original':'game';mode=next;for(const [k,id] of Object.entries({game:'viewGame',original:'viewOriginal',optimized:'viewOptimized',compare:'viewCompare'}))$(id).classList.toggle('active',mode===k);$('viewport').classList.toggle('split',mode==='compare');$('comparisonRow').classList.toggle('hidden',mode!=='compare');updateViewLabels();resize();if(frame)requestAnimationFrame(()=>{resize();fit();});}
 $('viewGame').onclick=()=>setMode('game');$('viewOriginal').onclick=()=>{if(paintPreview)setStage('original',original,bounds(original));setMode('original');};$('viewOptimized').onclick=()=>setMode('optimized');$('viewCompare').onclick=()=>{if(optimized)$('compareKind').value='original-optimized';else if(rig)$('compareKind').value='game-original';setMode('compare');};$('compareKind').onchange=()=>{updateViewLabels();fit();};
 function cancelPick(){pickingMaterial=null;if(!paintPreview)$('backPaint').classList.add('hidden');$('viewport').classList.remove('pick-active');$('viewHint').textContent='Arraste para girar · pinça para zoom';}
-function beginPick(mat){
- if(!original||busy)return;setStage('original',original,bounds(original));setMode('original');pickingMaterial=mat;controls.autoRotate=false;$('spin').textContent='Girar';
- $('viewport').classList.add('pick-active');$('backPaint').classList.remove('hidden');$('viewHint').textContent='Toque na carroceria para selecionar a cor';$('viewport').scrollIntoView({behavior:'smooth',block:'center'});
- status('Conta-gotas ativo. Toque na carroceria; arraste para girar o carro.');
+function beginPick(mat,action='sample'){
+ if(!original||busy)return;setStage('original',original,bounds(original));setMode('original');pickingMaterial=mat;pickAction=action;controls.autoRotate=false;$('spin').textContent='Girar';
+ $('viewport').classList.add('pick-active');$('backPaint').classList.remove('hidden');$('viewHint').textContent=action==='protect'?'Toque no farol ou lanterna a proteger':'Toque na carroceria para selecionar a cor';$('viewport').scrollIntoView({behavior:'smooth',block:'center'});
+ status(action==='protect'?'Toque em uma lente. Arraste para girar o carro.':'Conta-gotas ativo. Toque na carroceria; arraste para girar o carro.');
 }
 $('backPaint').onclick=()=>{cancelPick();$('textureDetails').open=true;$('textureDetails').scrollIntoView({behavior:'smooth',block:'start'});};
 let press=null;
@@ -75,16 +78,42 @@ renderer.domElement.addEventListener('pointerup',e=>{
  const mat=Array.isArray(hit.object.material)?hit.object.material[hit.face?.materialIndex||0]:hit.object.material;
  const channel=mat?.map?.channel||0,uv=channel===0?hit.uv:channel===1?hit.uv1:null;
  if(mat!==pickingMaterial||!uv){status('Toque na carroceria do material selecionado (UV0 ou UV1).','error');return;}
- if(prep.pickUV(mat,uv)){cancelPick();status('Cor original selecionada. Confira a máscara e escolha a pintura.','success');}
+ if(prep.pickUV(mat,uv,pickAction)){const message=pickAction==='protect'?'Detalhe protegido. Confira a região ciano e repita para as demais lentes.':'Cor original selecionada. Confira a máscara e escolha a pintura.';cancelPick();status(message,'success');}
 });
 async function previewPaint(mat,options){
  if(!original||busy)return;cancelPick();setBusy(true);
  try{setStage('original',original,bounds(original));previewCleanup=await editSurface(stages.original.model,null,mat,options);paintPreview=true;$('backPaint').classList.remove('hidden');setMode('original');$('viewport').scrollIntoView({behavior:'smooth',block:'center'});status('Prévia rápida da pintura. A cópia exportada terá a resolução escolhida. Nenhum arquivo foi modificado.','success');}
  catch(e){setStage('original',original,bounds(original));updateViewLabels();throw e;}finally{setBusy(false);}
 }
+function clearPaintDownloads(){
+ for(const id of ['downloadPaintMask','downloadPaintPackage']){const old=paintUrls[id];if(old)setTimeout(()=>URL.revokeObjectURL(old),120000);delete paintUrls[id];const link=$(id);link.classList.add('hidden');link.removeAttribute('href');link.removeAttribute('download');link.setAttribute('aria-disabled','true');}
+ $('paintExportStatus').textContent='';
+}
+function paintLink(id,blob,name){
+ const old=paintUrls[id];if(old)setTimeout(()=>URL.revokeObjectURL(old),120000);
+ const url=URL.createObjectURL(blob);paintUrls[id]=url;const a=$(id);a.href=url;a.download=name;a.classList.remove('hidden');a.removeAttribute('aria-disabled');
+}
+function paintFilename(){return (record?.filename||'vehicle.glb').replace(/\.glb$/i,'').replace(/[^a-zA-Z0-9_-]/g,'_')||'vehicle';}
+async function savePaintMask(){
+ if(busy||!record||!original)return;setBusy(true);
+ try{const data=await prep.portableMask(),paintDraft=await prep.draft();await saveAsset({...record,paintDraft});clearPaintDownloads();paintLink('downloadPaintMask',data.blob,paintFilename()+'-paint-mask.png');$('paintExportStatus').textContent='Máscara pronta para baixar. '+(db?'Seleção, proteção e cor salvas nesta versão.':'Seleção disponível nesta sessão; baixe o PNG.');}
+ finally{setBusy(false);}
+}
+async function preparePaintPackage(){
+ if(busy||!record||!original)return;setBusy(true);let prepared=null;
+ $('progress').classList.remove('hidden');$('progressFill').style.width='5%';
+ $('paintExportStatus').textContent='Gerando GLB-base sem fixar a pintura…';
+ try{const data=await prep.portableMask(),paintDraft=await prep.draft(),settings={ratio:Number($('ratio').value),quality:$('quality').value,textureSize:Number($('textureSize').value),...prep.settings()};
+  await new Promise(r=>setTimeout(r,30));prepared=await prep.prepare(original,settings,{unpainted:true,targetName:PAINT_TARGET});
+  const glb=await optimizeGLB(prepared.root,settings,n=>{$('progressFill').style.width=Math.round(n*100)+'%';});
+  const manifest=paintManifest(await glb.arrayBuffer(),[data.width,data.height],data.reference,data.color),zip=await makePaintPackage(glb,data.blob,manifest);
+  await saveAsset({...record,paintDraft});paintLink('downloadPaintMask',data.blob,paintFilename()+'-paint-mask.png');paintLink('downloadPaintPackage',zip,paintFilename()+'-paint-kit.zip');
+  $('paintExportStatus').textContent='Pacote pronto: vehicle-base.glb, paint-mask.png e paint.json. A cópia otimizada anterior permanece intacta.';status('Pacote de pintura para o jogo pronto para baixar.','success');
+ }catch(e){$('paintExportStatus').textContent=e.message;throw e;}finally{prepared?.dispose();$('progress').classList.add('hidden');setBusy(false);}
+}
 function allVehicles(){return [...VEHICLES,...customVehicles];}
 function forVehicle(id){return assets.filter(a=>a.vehicleId===id).sort((a,b)=>b.createdAt-a.createdAt);}
-function setBusy(on){busy=on;refreshControls();}
+function setBusy(on){busy=on;for(const id of ['downloadPaintMask','downloadPaintPackage'])if(paintUrls[id])$(id).setAttribute('aria-disabled',String(busy));refreshControls();}
 function refreshControls(){const has=Boolean(record&&original),opt=Boolean(record?.optimized&&optimized);for(const id of ['ratio','quality','textureSize','optimize','renameAsset','deleteAsset'])$(id).disabled=busy||!has;exportControls.update(record,busy);prep.enable(has,busy,opt);$('viewGame').disabled=busy||!rig;$('viewOriginal').disabled=busy||!has;$('viewOptimized').disabled=busy||!opt;$('viewCompare').disabled=busy||!has||(!rig&&!opt);$('align').disabled=busy||!has;$('assetSelect').disabled=busy||!forVehicle(vehicle?.id).length;$('fileInput').disabled=busy||!vehicle;$('importLabel').classList.toggle('disabled',busy||!vehicle);$('quickImport').classList.toggle('disabled',busy||!vehicle);$('vehicleSelect').disabled=busy;$('newVehicle').disabled=busy;for(const o of $('compareKind').options){o.disabled=(o.value==='game-original'&&!rig)||(o.value==='original-optimized'&&!opt)||(o.value==='game-optimized'&&(!rig||!opt));}if($('compareKind').selectedOptions[0]?.disabled){const choice=[...$('compareKind').options].find(o=>!o.disabled);if(choice)$('compareKind').value=choice.value;}}
 function renderCatalog(){const list=$('catalog'),q=searchKey($('search').value.trim());const rows=allVehicles();$('catalogCount').textContent=rows.length+' · '+new Set(assets.map(a=>a.vehicleId)).size+' com GLB';$('localState').textContent=db?(assets.length+' '+(assets.length===1?'GLB salvo':'GLBs salvos')+' neste aparelho'):'Biblioteca em sessão';const filtered=rows.filter(v=>{const count=forVehicle(v.id).length;return (!q||q.split(/\s+/).every(term=>searchKey([v.name,v.brandName,inspirationOf(v),v.year].join(' ')).includes(term)))&&(filter==='all'||(filter==='has'?count>0:count===0));});list.replaceChildren();if(!filtered.length){const none=document.createElement('div');none.className='empty';none.textContent='Nenhum veículo encontrado.';list.append(none);}
  for(const v of filtered){const a=forVehicle(v.id),b=document.createElement('button');b.className='car-item'+(v.id===vehicle?.id?' active':'');b.disabled=busy;const block=document.createElement('div'),name=document.createElement('span'),sub=document.createElement('small'),tag=document.createElement('span');name.className='car-name';name.textContent=v.name;sub.textContent=v.brandName;const ref=document.createElement('small');ref.className='catalog-inspiration';ref.textContent=inspirationOf(v)?'Inspirado em '+inspirationOf(v)+(v.year?' '+v.year:''):(v.year?String(v.year):'Sem referência');block.append(name,sub,ref);tag.className='badge'+(a.length?' has':'');tag.textContent=a.length?(a.length+' GLB'):'Sem GLB';b.append(block,tag);b.onclick=()=>selectVehicle(v.id);list.append(b);}
@@ -96,9 +125,9 @@ function renderAssets(){const sel=$('assetSelect'),a=forVehicle(vehicle?.id);sel
 function renderMetrics(){const game=rig?stats(rig.root):null,o=original?stats(original):null,p=optimized?stats(optimized):null;const rows=[['Triângulos','triangles'],['Vértices','vertices'],['Malhas','meshes'],['Materiais','materials'],['Texturas','textures'],['Textura máx.','maxTexture'],['Arquivo GLB','fileSize']];const t=$('metrics');t.replaceChildren();for(const [label,key] of rows){const row=document.createElement('tr'),a=document.createElement('td');a.textContent=label;row.append(a);const values=key==='fileSize'?[null,record?.original?.size,record?.optimized?.size]:[game?.[key],o?.[key],p?.[key]];for(let i=0;i<3;i++){const cell=document.createElement('td'),v=values[i];cell.textContent=v==null?'—':key==='fileSize'?size(v):key==='maxTexture'?(v?fmt(v)+' px':'—'):fmt(v);if(i===2)cell.className='opt';row.append(cell);}t.append(row);}
  if(o&&p){const r=100*(1-p.triangles/o.triangles);$('reduction').textContent=(r>0?'-':r<0?'+':'')+Math.abs(r).toFixed(1).replace('.',',')+'% triângulos';}else $('reduction').textContent='—';
 }
-function clearImports(){cancelPick();setStage('original',null);setStage('optimized',null);disposeModel(original);disposeModel(optimized);original=null;optimized=null;prep.reset(null);}
+function clearImports(){clearPaintDownloads();cancelPick();setStage('original',null);setStage('optimized',null);disposeModel(original);disposeModel(optimized);original=null;optimized=null;prep.reset(null);}
 async function loadRecord(a,{preferCompare=false}={}){clearImports();record=a||null;align=0;if(!record){renderAssets();renderMetrics();setMode('game');return;}
- original=await loadGLB(record.original);prep.reset(original,record.settings);if(record.optimized){try{optimized=await loadGLB(record.optimized);}catch(e){status('O original abriu, mas a cópia otimizada não pôde ser visualizada: '+e.message,'error');}}
+ original=await loadGLB(record.original);prep.reset(original,record.settings);if(record.paintDraft)try{await prep.restoreDraft(record.paintDraft);}catch(e){status('Não foi possível recuperar a máscara: '+e.message,'error');}if(record.optimized){try{optimized=await loadGLB(record.optimized);}catch(e){status('O original abriu, mas a cópia otimizada não pôde ser visualizada: '+e.message,'error');}}
  refreshStages();renderAssets();renderMetrics();if(preferCompare&&rig){$('compareKind').value='game-original';setMode('compare');}else if(optimized){$('compareKind').value='original-optimized';setMode('compare');}else setMode('original');
 }
 async function selectVehicle(id){if(busy)return;setBusy(true);try{vehicle=allVehicles().find(v=>v.id===id)||allVehicles()[0];record=null;clearImports();setStage('game',null);if(rig){disposeCarRig(rig);rig=null;}
@@ -113,7 +142,7 @@ $('fileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value=
  }catch(e){if(loaded)disposeModel(loaded);status('Importação não concluída: '+e.message,'error');}finally{setBusy(false);renderCatalog();}};
 $('ratio').oninput=()=>{$('ratioOut').textContent=$('ratio').value+'%';};
 $('optimize').onclick=async()=>{if(busy||!original||!record)return;let settings;try{settings={ratio:Number($('ratio').value),quality:$('quality').value,textureSize:Number($('textureSize').value),...prep.settings()};}catch(e){status(e.message,'error');return;}setBusy(true);$('progress').classList.remove('hidden');$('progressFill').style.width='5%';status('Criando cópia otimizada a partir do GLB original…');let next=null,prepared=null;
- try{await new Promise(r=>setTimeout(r,40));prepared=await prep.prepare(original,settings);const blob=await optimizeGLB(prepared.root,settings,n=>{$('progressFill').style.width=Math.round(n*100)+'%';});next=await loadGLB(blob);const after=stats(next),before=stats(original),a={...record,optimized:blob,optimizedStats:after,settings,updatedAt:Date.now()};await saveAsset(a);setStage('optimized',null);disposeModel(optimized);optimized=next;next=null;$('wheelSpin').value=$('wheelSteer').value=0;refreshStages();renderMetrics();renderAssets();$('compareKind').value='original-optimized';setMode('compare');const pct=(1-after.triangles/before.triangles)*100;status(fmt(before.triangles)+' → '+fmt(after.triangles)+' triângulos ('+pct.toFixed(1).replace('.',',')+'% de redução). '+(after.triangles>before.triangles*settings.ratio/100*1.05?'A preservação da forma limitou a meta. ':'')+'Cópia pronta. Use Baixar GLB otimizado na seção Exportação para salvar fora da biblioteca local.','success');}
+ try{await new Promise(r=>setTimeout(r,40));prepared=await prep.prepare(original,settings);const blob=await optimizeGLB(prepared.root,settings,n=>{$('progressFill').style.width=Math.round(n*100)+'%';});next=await loadGLB(blob);const after=stats(next),before=stats(original),a={...record,optimized:blob,optimizedStats:after,settings,paintDraft:await prep.draft(),updatedAt:Date.now()};await saveAsset(a);setStage('optimized',null);disposeModel(optimized);optimized=next;next=null;$('wheelSpin').value=$('wheelSteer').value=0;refreshStages();renderMetrics();renderAssets();$('compareKind').value='original-optimized';setMode('compare');const pct=(1-after.triangles/before.triangles)*100;status(fmt(before.triangles)+' → '+fmt(after.triangles)+' triângulos ('+pct.toFixed(1).replace('.',',')+'% de redução). '+(after.triangles>before.triangles*settings.ratio/100*1.05?'A preservação da forma limitou a meta. ':'')+'Cópia pronta. Use Baixar GLB otimizado na seção Exportação para salvar fora da biblioteca local.','success');}
  catch(e){if(next)disposeModel(next);status('Otimização não concluída: '+e.message,'error');}finally{prepared?.dispose();setBusy(false);$('progress').classList.add('hidden');}};
 $('renameAsset').onclick=async()=>{if(!record||busy)return;const label=prompt('Nome desta versão',record.label);if(!label?.trim())return;setBusy(true);try{await saveAsset({...record,label:label.trim().slice(0,120)});renderAssets();status('Versão renomeada.','success');}catch(e){status(e.message,'error');}finally{setBusy(false);}};
 $('deleteAsset').onclick=async()=>{if(!record||busy)return;if(!confirm('Remover esta versão e sua cópia otimizada da biblioteca local? Os outros modelos não serão alterados.'))return;setBusy(true);try{if(db)await dbDelete(db,'assets',record.id);assets=assets.filter(a=>a.id!==record.id);await loadRecord(forVehicle(vehicle.id)[0],{preferCompare:true});renderCatalog();status('Versão removida.','success');}catch(e){status(e.message,'error');}finally{setBusy(false);renderCatalog();}};

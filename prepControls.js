@@ -2,11 +2,11 @@ import * as T from 'three';
 import {wheelDefaults,splitWheels,editSurface} from './vehiclePrep.js';
 import {createTextureEditor} from './textureEditor.js';
 
-export function createPrepControls({status,onPose,onPick,onPreview}){
+export function createPrepControls({status,onPose,onPick,onPreview,onSave,onPackage}){
  const $=id=>document.getElementById(id),fields=['along','height','radius','depth','pivot'];
  const names=['Dianteira esquerda','Dianteira direita','Traseira esquerda','Traseira direita'];
  let root=null,regions=[];
- const texture=createTextureEditor({status,onPick,onPreview});
+ const texture=createTextureEditor({status,onPick,onPreview,onSave,onPackage});
  for(const [i,name] of names.entries())$('wheelPick').add(new Option(name,i));
  function syncWheel(){const r=regions[Number($('wheelPick').value)];if(!r)return;for(const k of fields)$('wheel_'+k).value=r[k];}
  function resetRegions(){if(root){regions=wheelDefaults(root,$('longAxis').value,Number($('frontSign').value));syncWheel();}}
@@ -21,18 +21,19 @@ export function createPrepControls({status,onPose,onPick,onPreview}){
   $('wheelSpin').value=$('wheelSteer').value=0;$('wheelReport').textContent='Ajuste os recortes e gere uma cópia para conferir.';
  }
  function settings(){const scale=Number($('modelScale').value);if(!Number.isFinite(scale)||scale<25||scale>300)throw Error('Escala deve estar entre 25% e 300%.');return {scale,split:$('splitWheels').checked,axis:$('longAxis').value,front:Number($('frontSign').value),regions:regions.map(r=>({...r}))};}
- async function prepare(original,s){
+ async function prepare(original,s,{unpainted=false,targetName=null}={}){
   for(const r of s.regions)for(const k of fields)if(s.split&&(!Number.isFinite(r[k])||r[k]<Number($('wheel_'+k).min)||r[k]>Number($('wheel_'+k).max)))throw Error('Verifique os ajustes das rodas.');
   const split=s.split?splitWheels(original,s.axis,s.front,s.regions):null;
   const working=split?.root||original.clone(true);
   let clean=()=>{};
   try{
-   clean=await editSurface(working,split?.body,texture.current(),texture.options(s.textureSize?Math.min(s.textureSize,Number($('editResolution').value)||s.textureSize):undefined));
+   const opts=texture.options(s.textureSize?Math.min(s.textureSize,Number($('editResolution').value)||s.textureSize):undefined);
+   clean=await editSurface(working,split?.body,texture.current(),unpainted?{...opts,color:null,mask:null,whole:false,targetName}:opts);
    const wrapper=new T.Group();wrapper.name='vehicle';wrapper.scale.setScalar(s.scale/100);wrapper.add(working);
    if(split)$('wheelReport').textContent='Triângulos selecionados: '+names.map((n,i)=>n+': '+split.counts[i].toLocaleString('pt-BR')).join(' · ')+'. Confira o teste de rotação.';
    return {root:wrapper,dispose:()=>{clean();split?.dispose();}};
   }catch(e){clean();split?.dispose();throw e;}
  }
  function enable(has,busy,hasOpt){$('wheelPanel').disabled=$('materialPanel').disabled=$('scalePanel').disabled=!has||busy;$('posePanel').disabled=!hasOpt||busy;}
- return {reset,settings,prepare,enable,pose,pickUV:texture.pickUV};
+ return {reset,settings,prepare,enable,pose,pickUV:texture.pickUV,draft:texture.draft,restoreDraft:texture.restoreDraft,portableMask:texture.portableMask};
 }
