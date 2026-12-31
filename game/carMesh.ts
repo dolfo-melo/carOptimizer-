@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getCarBlueprint, type CarBlueprint, type ProfilePt } from './carBlueprints';
 import type { LightColor, RimStyle, SpoilerStyle, VehicleConfig, VehicleSpec } from './vehiclesData';
 
@@ -193,8 +192,7 @@ function profileToShape(
   hl: number,
   clearance: number,
   spanH: number,
-  roundness = 0.24,
-  faceted = false
+  roundness = 0.24
 ): THREE.Shape {
   const worldPts = pts.map((p) => ({
     x: p.z * hl,
@@ -227,8 +225,7 @@ function profileToShape(
 
     if (i === 0) s.moveTo(inX, inY);
     else s.lineTo(inX, inY);
-    if (faceted) s.lineTo(outX, outY);
-    else s.quadraticCurveTo(curr.x, curr.y, outX, outY);
+    s.quadraticCurveTo(curr.x, curr.y, outX, outY);
   }
   s.closePath();
   return s;
@@ -338,12 +335,11 @@ function buildWheelMesh(
   style: RimStyle,
   rimColor: string,
   castShadow: boolean,
-  isHighDetail = true,
-  faceted = false
+  isHighDetail = true
 ): THREE.Group {
   const g = new THREE.Group();
   const shared = getSharedCarMats();
-  const segs = faceted ? (isHighDetail ? 14 : 10) : isHighDetail ? 26 : 16;
+  const segs = isHighDetail ? 26 : 16;
   const rKey = `${radius.toFixed(3)}|${width.toFixed(3)}|${segs}`;
 
   // Smooth LatheGeometry tire with rounded sidewall shoulders (eliminates octagonal tire edges!)
@@ -767,8 +763,7 @@ function addRearFascia(
   spanH: number,
   brakeLightMat: THREE.MeshStandardMaterial,
   shared: ReturnType<typeof getSharedCarMats>,
-  isTraffic: boolean,
-  faceted = false
+  isTraffic: boolean
 ) {
   const baseY = clearance + bp.rearFasciaY * spanH;
   const rz = -hl - 0.02;
@@ -777,11 +772,10 @@ function addRearFascia(
   switch (bp.taillight) {
     case 'vertical': {
       // Uno, Palio, Corsa B, Ka, Fiesta, Clio tall vertical hatch corner lights!
-      const geo = faceted ? getSharedRoundedBoxGeo(0.17, 0.29, 0.05, 0.020, 1) : new THREE.BoxGeometry(0.14, 0.32, 0.08);
+      const geo = new THREE.BoxGeometry(0.14, 0.32, 0.08);
       [-1, 1].forEach((s) => {
         const tl = new THREE.Mesh(geo, brakeLightMat);
-        tl.position.set(s * (hw - (faceted ? .17 : .12)), baseY + 0.05, rz + (faceted ? .035 : .01));
-        if(faceted)tl.rotation.y=s*.18;
+        tl.position.set(s * (hw - 0.12), baseY + 0.05, rz + 0.01);
         bodyTilt.add(tl);
       });
       break;
@@ -911,81 +905,11 @@ function addRearFascia(
   }
 }
 
-
-function facetPanel(parent: THREE.Group, name: string, pts: THREE.Vector3[], mat: THREE.Material) {
-  const arr: number[] = [];
-  for(let i=1;i<pts.length-1;i++) for(const p of [pts[0],pts[i],pts[i+1]]) arr.push(p.x,p.y,p.z);
-  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));g.computeVertexNormals();
-  const m=new THREE.Mesh(g,mat);m.name=name;parent.add(m);return m;
-}
-function addFacetedCabin(parent: THREE.Group, cp: ProfilePt[], hl: number, clearance: number, span: number, w: number, taper: number, paint: THREE.Material, glass: THREE.Material, dark: THREE.Material, archetype: string) {
-  // The four profile points are rear base, front base, front roof, rear roof.
-  const p = [-1,1].map(side=>cp.map((v,i)=>new THREE.Vector3(side*w*.5*(i>=2?taper*1.035:1),clearance+v.y*span-(i>=2?.035:0),v.z*hl)));
-  const [L,R]=p;const body=new THREE.Group();body.name='cabin_faceted';parent.add(body);
-  // Front-facing winding, rear-facing winding, painted roof and bottom.
-  const faces = [
-    {n:'front_glass',v:[R[1],L[1],L[2],R[2]],side:false},
-    {n:'rear_glass',v:[L[0],R[0],R[3],L[3]],side:false},
-    {n:'side_left',v:[L[1],L[0],L[3],L[2]],side:true},
-    {n:'side_right',v:[R[0],R[1],R[2],R[3]],side:true},
-  ];
-  // Use double-sided materials only here if a custom traced roof becomes non-planar.
-  const shellMat=paint; shellMat.side=THREE.DoubleSide; glass.side=THREE.DoubleSide;
-  for(const f of faces){
-    const outer=f.v, center=outer.reduce((v,p)=>v.add(p),new THREE.Vector3()).multiplyScalar(.25);
-    const normal=outer[1].clone().sub(outer[0]).cross(outer[2].clone().sub(outer[0])).normalize();
-    const outward=center.clone().sub(new THREE.Vector3(0,clearance+span*.7,0));if(normal.dot(outward)<0)normal.negate();
-    // A colored frame around a dark inset. No floating rectangular roof cap.
-    const inset=outer.map(v=>v.clone().lerp(center,f.side ? .19 : .21).addScaledVector(normal,.004));
-    for(let i=0;i<4;i++){const j=(i+1)%4;facetPanel(body,f.n+'_frame',[outer[i],outer[j],inset[j],inset[i]],shellMat);}
-    facetPanel(body,f.n,inset,glass);
-    if(f.side && archetype!=='supercar' && archetype!=='coupe'){
-      const a=inset[0].clone().lerp(inset[1],.54),b=inset[3].clone().lerp(inset[2],.54);
-      const dir=inset[1].clone().sub(inset[0]).normalize().multiplyScalar(.028);
-      facetPanel(body,f.n+'_pillar',[a.clone().sub(dir).addScaledVector(normal,.005),a.clone().add(dir).addScaledVector(normal,.005),b.clone().add(dir).addScaledVector(normal,.005),b.clone().sub(dir).addScaledVector(normal,.005)],shellMat);
-    }
-    if(f.n==='rear_glass' && ['compact_box','compact_round','hatch_hot','van'].includes(archetype)){
-      const a=inset[0].clone().lerp(inset[1],.52).lerp(center,.10).addScaledVector(normal,.015),b=inset[0].clone().lerp(inset[3],.53).lerp(center,.05).addScaledVector(normal,.015);
-      const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.BoxGeometry(.025,d.length(),.018),dark);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.name='rear_wiper';body.add(m);
-    }
-  }
-  const roofPoint=(v:THREE.Vector3)=>new THREE.Vector3(v.x*.94,v.y+.035,v.z);
-  const l2=roofPoint(L[2]),l3=roofPoint(L[3]),r2=roofPoint(R[2]),r3=roofPoint(R[3]);
-  facetPanel(body,'roof',[l3,r3,r2,l2],shellMat);
-  facetPanel(body,'roof_bevel_l',[L[3],l3,l2,L[2]],shellMat);
-  facetPanel(body,'roof_bevel_r',[R[3],R[2],r2,r3],shellMat);
-  facetPanel(body,'roof_bevel_front',[L[2],l2,r2,R[2]],shellMat);
-  facetPanel(body,'roof_bevel_rear',[L[3],R[3],r3,l3],shellMat);
-  facetPanel(body,'cabin_floor',[L[0],L[1],R[1],R[0]],shellMat);
-  // Compact static panels into two draw calls (paint and glass), leaving the wiper separate.
-  for(const mat of [shellMat,glass]){
-    const parts=body.children.filter(o=>o instanceof THREE.Mesh && o.material===mat) as THREE.Mesh[];
-    if(parts.length>1){const g=mergeGeometries(parts.map(m=>m.geometry as THREE.BufferGeometry),false);if(g){for(const m of parts){body.remove(m);m.geometry.dispose();}const combined=new THREE.Mesh(g,mat);combined.name=mat===glass?'cabin_windows':'cabin_painted_panels';body.add(combined);}}
-  }
-
-}
-function addFacetedDetails(parent: THREE.Group, archetype: string, hw: number, hl: number, clearance: number, span: number, bp: CarBlueprint, trim: THREE.Material, paint: THREE.Material){
-  const doorY=clearance+span*.36;
-  for(const side of [-1,1]){
-    const h=new THREE.Mesh(new THREE.BoxGeometry(.03,.035,.13),trim);
-    h.position.set(side*(hw+.005),doorY,hl*.12);h.name='door_handle';parent.add(h);
-    if(archetype==='sedan_classic'||archetype==='sedan_modern'){
-      const h2=h.clone();h2.position.z=-hl*.34;parent.add(h2);
-    }
-  }
-  if(['compact_box','compact_round','hatch_hot'].includes(archetype)){
-    const max=Math.max(...bp.cabinProfile.map(p=>p.y));const a=new THREE.Mesh(new THREE.CylinderGeometry(.009,.015,.18,5),trim);
-    a.rotation.x=-.32;a.position.set(0,clearance+span*max+.09,-hl*.34);a.name='roof_antenna';parent.add(a);
-  }
-}
-
 export function buildCarMesh(
   spec: VehicleSpec,
   config: VehicleConfig,
   contactShadowTex: THREE.CanvasTexture | null,
   options?: {
-    blueprint?: CarBlueprint;
-    visualStyle?: "original" | "facet";
     isPolice?: boolean;
     isTraffic?: boolean;
     headlightGlowTex?: THREE.CanvasTexture | null;
@@ -996,7 +920,7 @@ export function buildCarMesh(
   const bodyTilt = new THREE.Group();
   root.add(bodyTilt);
 
-  const bp = options?.blueprint ?? getCarBlueprint(spec);
+  const bp = getCarBlueprint(spec);
   const { length, width, height, wheelbase, wheelRadius, clearance } = spec.dimensions;
   const hl = length * 0.5;
   const spanH = height - clearance;
@@ -1005,7 +929,6 @@ export function buildCarMesh(
   const hw = totalWidth * 0.5;
   const isPolice = Boolean(options?.isPolice);
   const isTraffic = Boolean(options?.isTraffic);
-  const faceted = options?.visualStyle === "facet";
   const shared = getSharedCarMats();
   const { trimDarkMat, podGreyMat, chromeMat, wheelWellMat } = shared;
 
@@ -1037,14 +960,12 @@ export function buildCarMesh(
         envMapIntensity: finishProps.env,
       });
 
-  if (faceted) { paintMat.flatShading = true; paintMat.roughness = config.paintFinish === "matte" ? 0.78 : config.paintFinish === "gloss" ? .24 : 0.40; paintMat.metalness = 0.12; paintMat.envMapIntensity = 0.33; }
-
   const roofPaintMat =
     bp.twoToneRoof && !isPolice
       ? shared.creamMat
       : paintMat;
 
-  const glassMat = faceted ? new THREE.MeshPhysicalMaterial({color:0x07121c,roughness:.42,metalness:.03,clearcoat:.16,clearcoatRoughness:.35,specularIntensity:.24,specularColor:0x7aa3c7,envMapIntensity:.25,flatShading:true}) : isTraffic
+  const glassMat = isTraffic
     ? new THREE.MeshStandardMaterial({
         color: 0x09101d,
         roughness: 0.08,
@@ -1064,20 +985,18 @@ export function buildCarMesh(
         envMapIntensity: 0.0,
       });
 
-  if (faceted) { glassMat.transparent = false; glassMat.opacity = 1; glassMat.color.set(0x09151f); glassMat.roughness = 0.42; glassMat.metalness = 0.03; glassMat.envMapIntensity = 0.25; glassMat.flatShading = true; }
-
   // 1. Primary sculpted lower hull via smoothly filleted profile + generous automotive bevel
   const baseBevel = bp.bevelSize ?? 0.042;
-  const bodyBevel = faceted ? Math.max(0.048, Math.min(0.082, baseBevel * 1.25)) : isTraffic ? Math.min(0.032, baseBevel * 0.7) : Math.max(0.042, baseBevel * 1.18);
+  const bodyBevel = isTraffic ? Math.min(0.032, baseBevel * 0.7) : Math.max(0.042, baseBevel * 1.18);
   const bodyWidth = totalWidth - 0.1 - bodyBevel * 1.45;
-  const hullShape = profileToShape(bp.bodyProfile, hl, clearance, spanH, faceted ? 0.07 : isTraffic ? 0.16 : 0.25, faceted);
+  const hullShape = profileToShape(bp.bodyProfile, hl, clearance, spanH, isTraffic ? 0.16 : 0.25);
   const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
     depth: bodyWidth,
     bevelEnabled: true,
     bevelThickness: bodyBevel * 1.35,
     bevelSize: bodyBevel * 0.78,
-    bevelSegments: faceted ? 1 : isTraffic ? 1 : 4,
-    curveSegments: faceted ? 2 : isTraffic ? 6 : 12,
+    bevelSegments: isTraffic ? 1 : 4,
+    curveSegments: isTraffic ? 6 : 12,
   });
   hullGeo.translate(0, 0, -bodyWidth * 0.5);
   hullGeo.rotateY(-Math.PI / 2);
@@ -1113,8 +1032,7 @@ export function buildCarMesh(
   deformCarGeo(cabGeo, cabMinY, cabMaxY, bp.roofTaper, hl, 1, true);
   const cabMesh = new THREE.Mesh(cabGeo, glassMat);
   cabMesh.castShadow = !isTraffic;
-  const customCabin = faceted && bp.cabinProfile.length === 4;
-  if (!customCabin) bodyTilt.add(cabMesh); else cabGeo.dispose();
+  bodyTilt.add(cabMesh);
 
   // 3. Smooth crowned painted roof cap sitting flush atop the tapered greenhouse
   const roofPts = bp.cabinProfile.filter((p) => p.y >= 0.92);
@@ -1128,10 +1046,10 @@ export function buildCarMesh(
   const roofCap = new THREE.Mesh(roofGeo, roofPaintMat);
   roofCap.position.set(0, roofY + 0.016, (roofFrontZ + roofRearZ) * 0.5);
   roofCap.castShadow = !isTraffic;
-  if (!customCabin) bodyTilt.add(roofCap);
+  bodyTilt.add(roofCap);
 
   // Kombi classic two-tone curved upper fascia band around top of windows
-  if (bp.twoToneRoof && !customCabin) {
+  if (bp.twoToneRoof) {
     const capTrimGeo = getSharedRoundedBoxGeo(totalWidth - 0.05, 0.085, length * 0.93, 0.03, 1);
     const capTrim = new THREE.Mesh(capTrimGeo, roofPaintMat);
     capTrim.position.set(0, roofY - 0.018, 0);
@@ -1147,8 +1065,7 @@ export function buildCarMesh(
   const botHalfX = cabWidth * 0.5;
   const topHalfX = cabWidth * bp.roofTaper * 0.5;
 
-  if (customCabin) addFacetedCabin(bodyTilt, cp, hl, clearance, spanH, cabWidth, bp.roofTaper, roofPaintMat, glassMat, trimDarkMat, spec.archetype);
-  if (!customCabin) [-1, 1].forEach((side) => {
+  [-1, 1].forEach((side) => {
     // A-pillar
     bodyTilt.add(
       makePillar(
@@ -1198,7 +1115,7 @@ export function buildCarMesh(
   });
 
   // Optional chrome window beltline trim (Opala, Omega, Passat, Vectra GSI, Fusca, Kombi, Puma)
-  if (bp.chromeWindowTrim && !isTraffic && !customCabin) {
+  if (bp.chromeWindowTrim && !isTraffic) {
     const beltLen = (wsBase.z - rearBase.z) * hl;
     const beltZ = (wsBase.z + rearBase.z) * 0.5 * hl;
     const beltY = clearance + wsBase.y * spanH;
@@ -1278,7 +1195,6 @@ export function buildCarMesh(
   // 6. Sculpted rounded front & rear bumpers + side skirts / trims
   const bumperExtra = config.bodyKit === 'wide' ? 0.09 : config.bodyKit === 'street' ? 0.05 : 0;
   const bumperMat =
-    faceted && config.bodyKit === "stock" && ["compact_round","compact_box"].includes(spec.archetype) ? trimDarkMat :
     config.bodyKit !== 'stock'
       ? paintMat
       : bp.bumper === 'chrome'
@@ -1367,20 +1283,18 @@ export function buildCarMesh(
   const headlightMat = new THREE.MeshStandardMaterial({
     color: hlHex,
     emissive: hlHex,
-    emissiveIntensity: faceted ? 0.75 : 0.35,
+    emissiveIntensity: 0.35,
     roughness: 0.15,
   });
   addFrontFascia(bodyTilt, bp, totalWidth, hw, hl, clearance, spanH, headlightMat, shared, isTraffic);
 
   const brakeLightMat = new THREE.MeshStandardMaterial({
-    color: faceted ? 0xa5121b : 0xb91c1c,
-    emissive: faceted ? 0xff1524 : 0xef4444,
-    emissiveIntensity: faceted ? 0.72 : 0.9,
+    color: 0xb91c1c,
+    emissive: 0xef4444,
+    emissiveIntensity: 0.9,
     roughness: 0.2,
   });
-  addRearFascia(bodyTilt, bp, totalWidth, hw, hl, clearance, spanH, brakeLightMat, shared, isTraffic, faceted);
-
-  if (faceted) addFacetedDetails(bodyTilt, spec.archetype, hw, hl, clearance, spanH, bp, trimDarkMat, paintMat);
+  addRearFascia(bodyTilt, bp, totalWidth, hw, hl, clearance, spanH, brakeLightMat, shared, isTraffic);
 
   // 9. Aerodynamic teardrop side mirrors (replaces blocky box mirrors!)
   const mirZ = wsBase.z * hl - 0.12;
@@ -1573,18 +1487,18 @@ export function buildCarMesh(
 
   const wheelFrontL = new THREE.Group();
   wheelFrontL.position.set(trackX, wheelRadius, halfWB);
-  const meshFL = buildWheelMesh(wheelRadius, wheelW, effRimStyle, effRimColor, hiDetailWheels, hiDetailWheels, faceted);
+  const meshFL = buildWheelMesh(wheelRadius, wheelW, effRimStyle, effRimColor, hiDetailWheels, hiDetailWheels);
   wheelFrontL.add(meshFL);
 
   const wheelFrontR = new THREE.Group();
   wheelFrontR.position.set(-trackX, wheelRadius, halfWB);
-  const meshFR = buildWheelMesh(wheelRadius, wheelW, effRimStyle, effRimColor, hiDetailWheels, hiDetailWheels, faceted);
+  const meshFR = buildWheelMesh(wheelRadius, wheelW, effRimStyle, effRimColor, hiDetailWheels, hiDetailWheels);
   wheelFrontR.add(meshFR);
 
-  const meshRL = buildWheelMesh(wheelRadius, wheelW, effRimStyle, effRimColor, hiDetailWheels, hiDetailWheels, faceted);
+  const meshRL = buildWheelMesh(wheelRadius, wheelW, effRimStyle, effRimColor, hiDetailWheels, hiDetailWheels);
   meshRL.position.set(trackX, wheelRadius, -halfWB);
 
-  const meshRR = buildWheelMesh(wheelRadius, wheelW, effRimStyle, effRimColor, hiDetailWheels, hiDetailWheels, faceted);
+  const meshRR = buildWheelMesh(wheelRadius, wheelW, effRimStyle, effRimColor, hiDetailWheels, hiDetailWheels);
   meshRR.position.set(-trackX, wheelRadius, -halfWB);
 
   root.add(wheelFrontL, wheelFrontR, meshRL, meshRR);
@@ -1641,10 +1555,6 @@ export function buildCarMesh(
     root.add(neonLightMesh);
   }
 
-  if (faceted) {
-    const geos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
-    root.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const old = o.geometry as THREE.BufferGeometry; let g = geos.get(old); if (!g) { g = old.index ? old.toNonIndexed() : old.clone(); g.userData = {}; g.deleteAttribute("normal"); g.computeVertexNormals(); geos.set(old,g); if (!old.userData.shared) old.dispose(); } o.geometry = g; });
-  }
   return {
     root,
     bodyTilt,
