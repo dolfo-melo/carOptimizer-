@@ -4,7 +4,7 @@ Laboratório de assets de veículos para **Costa de Aramar**, com foco na otimiz
 
 ## Fluxo de trabalho
 
-1. Escolha um dos 40 veículos do catálogo de Costa de Aramar (ou cadastre um novo nome).
+1. Escolha um dos 40 veículos do catálogo de Costa de Aramar (ou cadastre um novo nome). A referência real, fabricante e ano vêm do catálogo do jogo e podem ser pesquisados. Nos cadastros locais, a inspiração é opcional.
 2. Importe um modelo estático GLB exportado no Meshy. Cada importação cria uma versão independente, associada ao veículo.
 3. Visualize o veículo atual do jogo, o GLB original ou uma cópia otimizada. Use Comparar para ver os modelos lado a lado.
 4. Defina a meta de triângulos, a qualidade da simplificação e a resolução máxima das texturas (por padrão, sem redimensionamento).
