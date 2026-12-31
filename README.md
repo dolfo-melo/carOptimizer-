@@ -11,6 +11,12 @@ Laboratório de assets de veículos para **Costa de Aramar**, com foco na otimiz
 5. Otimize e compare os resultados de geometria, materiais, texturas e tamanho do arquivo.
 6. Exporte o GLB otimizado ou recupere o arquivo original exatamente como foi importado. Reotimizar substitui somente a cópia otimizada da versão selecionada.
 
+## Exportação no celular
+
+- Os botões Baixar GLB são links reais para o arquivo binário, mantidos enquanto a versão estiver selecionada. Guardar na biblioteca local não grava na pasta Download.
+- Confira os downloads do navegador; como alternativa, prepare e baixe um ZIP contendo o GLB sem modificar seus bytes. Em navegadores compatíveis também é possível compartilhar o arquivo ou escolher uma pasta pelo seletor nativo.
+- O site não pode assegurar o destino de um download comum nem confirmar que o gerenciador de downloads do Android o concluiu.
+
 ## Preservação visual
 
 A simplificação usa meshoptimizer, preserva grupos de materiais, UVs e atributos relevantes, e não aplica pintura, tunagem ou sombreamento low-poly artificial. A qualidade Alta protege bordas. A meta de triângulos pode não ser atingida se a malha exigir maior preservação. A geometria e a aparência podem mudar com reduções agressivas; confira visualmente antes de integrar ao jogo. O exportador pode reempacotar materiais e texturas. O original é mantido byte a byte.
