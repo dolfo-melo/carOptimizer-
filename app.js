@@ -37,7 +37,7 @@ const stages={game:makeStage(),original:makeStage(),optimized:makeStage()};
 let previewCleanup=null,pickingMaterial=null,pickAction='sample',paintPreview=false;
 const paintUrls={};
 for(const id of ['downloadPaintMask','downloadPaintPackage'])$(id).addEventListener('click',e=>{if(busy||!paintUrls[id])e.preventDefault();});
-const prep=createPrepControls({status,onPick:beginPick,onPreview:previewPaint,onSave:savePaintMask,onPackage:preparePaintPackage,onPose:(spin,steer)=>{if(optimized){if(mode!=='optimized'&&(mode!=='compare'||!comparisonKeys().includes('optimized')))setMode('optimized');setWheelPose(stages.optimized.model,spin,steer);}}});
+const prep=createPrepControls({status,onPick:beginPick,onPreview:previewPaint,onSave:savePaintMask,onPackage:preparePaintPackage,onRevertExport:()=> $('optimize').click(),onPose:(spin,steer)=>{if(optimized){if(mode!=='optimized'&&(mode!=='compare'||!comparisonKeys().includes('optimized')))setMode('optimized');setWheelPose(stages.optimized.model,spin,steer);}}});
 function bounds(obj){obj.updateMatrixWorld(true);const box=new T.Box3().setFromObject(obj);if(box.isEmpty())return null;return {box,center:box.getCenter(new T.Vector3()),size:box.getSize(new T.Vector3())};}
 function setStage(key,obj,baseBounds=null){const stage=stages[key];if(key==='original'){previewCleanup?.();previewCleanup=null;paintPreview=false;$('backPaint').classList.add('hidden');}stage.root.clear();stage.model=null;if(!obj)return;const own=baseBounds||bounds(obj);if(!own)return;const k=4/Math.max(own.size.x,own.size.y,own.size.z,.001),inner=new T.Group(),model=obj.clone(true);
  inner.add(model);inner.position.set(-own.center.x,-own.box.min.y,-own.center.z);const wrap=new T.Group();wrap.add(inner);wrap.scale.setScalar(k);if(key!=='game')wrap.rotation.y=align*Math.PI/2;stage.root.add(wrap);stage.model=wrap;
@@ -82,7 +82,7 @@ renderer.domElement.addEventListener('pointerup',e=>{
 });
 async function previewPaint(mat,options){
  if(!original||busy)return;cancelPick();setBusy(true);
- try{setStage('original',original,bounds(original));previewCleanup=await editSurface(stages.original.model,null,mat,options);paintPreview=true;$('backPaint').classList.remove('hidden');setMode('original');$('viewport').scrollIntoView({behavior:'smooth',block:'center'});status('Prévia rápida da pintura. A cópia exportada terá a resolução escolhida. Nenhum arquivo foi modificado.','success');}
+ try{setStage('original',original,bounds(original));const edited=!!(options.color||options.replacement||options.roughness!=null||options.metalness!=null);if(edited){previewCleanup=await editSurface(stages.original.model,null,mat,options);paintPreview=true;}$('backPaint').classList.remove('hidden');setMode('original');$('viewport').scrollIntoView({behavior:'smooth',block:'center'});status(edited?'Prévia rápida da pintura. A cópia exportada terá a resolução escolhida. Nenhum arquivo foi modificado.':'Pintura original restaurada na prévia. A cópia otimizada permanece intacta.','success');}
  catch(e){setStage('original',original,bounds(original));updateViewLabels();throw e;}finally{setBusy(false);}
 }
 function clearPaintDownloads(){

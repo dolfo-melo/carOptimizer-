@@ -2,11 +2,11 @@ import * as T from 'three';
 import {wheelDefaults,splitWheels,editSurface} from './vehiclePrep.js';
 import {createTextureEditor} from './textureEditor.js';
 
-export function createPrepControls({status,onPose,onPick,onPreview,onSave,onPackage}){
+export function createPrepControls({status,onPose,onPick,onPreview,onSave,onPackage,onRevertExport}){
  const $=id=>document.getElementById(id),fields=['along','height','radius','depth','pivot'];
  const names=['Dianteira esquerda','Dianteira direita','Traseira esquerda','Traseira direita'];
  let root=null,regions=[];
- const texture=createTextureEditor({status,onPick,onPreview,onSave,onPackage});
+ const texture=createTextureEditor({status,onPick,onPreview,onSave,onPackage,onRevertExport});
  for(const [i,name] of names.entries())$('wheelPick').add(new Option(name,i));
  function syncWheel(){const r=regions[Number($('wheelPick').value)];if(!r)return;for(const k of fields)$('wheel_'+k).value=r[k];}
  function resetRegions(){if(root){regions=wheelDefaults(root,$('longAxis').value,Number($('frontSign').value));syncWheel();}}

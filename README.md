@@ -73,3 +73,11 @@ Testes: `npm test` (9 testes incluindo orçamento de UV, máscara por cor e reso
 - A correção preserva o material/base original das lentes protegidas durante a pintura; não recria lentes ou luzes 3D independentes e não corrige alterações já existentes na textura original.
 
 Testes: 13 testes unitários, incluindo proteção local, persistência da exclusão ao recalcular a seleção, PNG grayscale lógico, contrato de UV/material e conteúdo ZIP. Build aprovado; testes de geometria Meshy continuam passando. Teste da interface e exportação final com texturas reais no Android ainda pendente.
+
+### v0.5.0-alpha.4 — Reverter pintura
+
+- **Reverter pintura** remove a cor aplicada pelo editor e atualiza a prévia 3D imediatamente, mantendo a máscara, a proteção dos faróis, a textura de substituição e acabamentos escolhidos. Não sobrescreve o GLB otimizado salvo.
+- **Desfazer / Refazer** registra até seis ações de pintura nesta sessão (paleta, conta-gotas, tolerância, pincel, proteção e limpeza de seleção). Cada gesto de pincel é uma ação; não há cópia de pixels por movimento. O histórico reinicia ao trocar modelo/material ou textura de origem; a seleção salva na biblioteca permanece recuperável, não o histórico de passos. A prévia 3D pode ser conferida novamente depois de desfazer/refazer.
+- **Gerar GLB sem nova pintura** pede confirmação e regenera a cópia otimizada a partir do GLB original, usando as configurações atuais de rodas, escala, malha, textura e acabamento, sem a cor aplicada. O GLB original permanece intacto e a máscara continua no rascunho. A reversão só remove alterações feitas pelo editor a partir da fonte importada; não recupera a pintura anterior de um arquivo já importado com cor incorporada.
+
+Build e testes automatizados aprovados. A interface e exportação no Android físico precisam de confirmação.
