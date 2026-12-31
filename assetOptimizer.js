@@ -48,6 +48,6 @@ export async function optimizeGLB(original,settings,progress){
  for(const o of meshes){const old=o.geometry;if(!geoMap.has(old))geoMap.set(old,ratio<1?simplifyGeo(old,ratio,error,settings.quality==='high'):old.clone());o.geometry=geoMap.get(old);
  const convert=m=>{if(matMap.has(m))return matMap.get(m);const cp=m.clone();for(const k of Object.keys(cp))if(cp[k]?.isTexture)cp[k]=resizeTexture(cp[k],max,texMap);cp.needsUpdate=true;matMap.set(m,cp);return cp;};
  o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material);progress?.((++completed/Math.max(1,meshes.length))*.72);await tick();}
- const bin=await new GLTFExporter().parseAsync(root,{binary:true,onlyVisible:false,maxTextureSize:Infinity});progress?.(.95);return new Blob([bin],{type:'model/gltf-binary'});
+ const bin=await new GLTFExporter().parseAsync(root,{binary:true,trs:true,onlyVisible:false,maxTextureSize:Infinity});progress?.(.95);return new Blob([bin],{type:'model/gltf-binary'});
  }finally{for(const g of geoMap.values())g.dispose();for(const m of matMap.values())m.dispose();for(const [old,t] of texMap)if(old!==t)t.dispose();}
 }
